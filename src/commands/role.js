@@ -36,7 +36,7 @@ const invoke = async (ctx, requester, args) => {
 
 const create = () => {
     const command = commandBuilder({
-        name: "manage",
+        name: "role",
         description: "manage roles of a user",
     });
     command.addUserOption((option) =>

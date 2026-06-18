@@ -75,13 +75,18 @@ console.log(
 client.on(Events.InteractionCreate, async (ctx) => {
     try {
         if (ctx.isStringSelectMenu()) {
+            await ctx.deferUpdate();
             const [action, userId] = ctx.customId.split(":");
             if (action !== "role_select") return;
-            const memeber = await ctx.guild.members.fetch(userId);
-            const selectedRoles = ctx.values;
-            for (const role of selectedRoles) {
-                memeber.roles.add(role);
-            }
+            const member = await ctx.guild.members.fetch(userId);
+            const selectedRoles = new Set(ctx.values);
+            const currentRoles = new Set(member.roles.cache.keys());
+            currentRoles.delete(ctx.guild.id);
+            const rolesToRemove = currentRoles.difference(selectedRoles);
+            const rolesToAdd = selectedRoles.difference(currentRoles);
+            if (rolesToAdd.size) await member.roles.add([...rolesToAdd]);
+            if (rolesToRemove.size)
+                await member.roles.remove([...rolesToRemove]);
         }
         if (ctx.isButton()) {
             const button = client.buttons.get(ctx.customId);

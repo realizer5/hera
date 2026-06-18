@@ -10,13 +10,13 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "eslint": "^9.39.2"
+    "eslint": "^9.39.4"
   },
   "peerDependencies": {
     "typescript": "^5.8.3"
   },
   "dependencies": {
-    "canvas": "^3.2.1",
-    "discord.js": "^14.25.1"
+    "canvas": "^3.2.3",
+    "discord.js": "^14.26.4"
   }
 }
