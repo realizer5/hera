@@ -1,6 +1,6 @@
-import commandBuilder from "../utils/createCommand";
 import createEmbed from "../utils/createEmbed";
 import createButton from "../utils/createButton";
+import { SlashCommandBuilder } from "discord.js";
 
 const invoke = async (ctx, requester) => {
     const embed = createEmbed({
@@ -15,10 +15,9 @@ const invoke = async (ctx, requester) => {
 };
 
 const create = () => {
-    const command = commandBuilder({
-        name: "verify",
-        description: "Set channel to Verification",
-    });
+    const command = new SlashCommandBuilder()
+        .setName("verify")
+        .setDescription("Set channel to Verification");
     return command.toJSON();
 };
 

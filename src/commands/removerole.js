@@ -1,5 +1,4 @@
-import { MessageFlags } from "discord.js";
-import commandBuilder from "../utils/createCommand";
+import { MessageFlags, SlashCommandBuilder } from "discord.js";
 
 const invoke = async (ctx, _requester, args) => {
     let user;
@@ -36,11 +35,9 @@ const invoke = async (ctx, _requester, args) => {
 };
 
 const create = () => {
-    const command = commandBuilder({
-        name: "removerole",
-        description: "Remove role of a user",
-    });
-    command
+    const command = new SlashCommandBuilder()
+        .setName("removerole")
+        .setDescription("Remove role of a user")
         .addUserOption((option) =>
             option
                 .setName("user")

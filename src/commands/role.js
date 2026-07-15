@@ -1,5 +1,8 @@
-import { ActionRowBuilder, StringSelectMenuBuilder } from "discord.js";
-import commandBuilder from "../utils/createCommand";
+import {
+    ActionRowBuilder,
+    SlashCommandBuilder,
+    StringSelectMenuBuilder,
+} from "discord.js";
 import createEmbed from "../utils/createEmbed";
 
 const invoke = async (ctx, requester, args) => {
@@ -14,11 +17,12 @@ const invoke = async (ctx, requester, args) => {
         requester,
     });
 
-    const roles = ctx.guild.roles.cache
-        .filter((role) => role.name !== "@everyone")
+    const roles = ctx.guild.roles.cache.filter(
+        (role) => role.name !== "@everyone",
+    );
 
     const menu = new StringSelectMenuBuilder()
-        .setCustomId(`role_select:${user.id}`)
+        .setCustomId(`roleSelect:${user.id}:${ctx.user.id}`)
         .setPlaceholder("Select your roles")
         .setMaxValues(5)
         .setOptions(
@@ -35,16 +39,15 @@ const invoke = async (ctx, requester, args) => {
 };
 
 const create = () => {
-    const command = commandBuilder({
-        name: "role",
-        description: "manage roles of a user",
-    });
-    command.addUserOption((option) =>
-        option
-            .setName("user")
-            .setDescription("user to manage roles")
-            .setRequired(true),
-    );
+    const command = new SlashCommandBuilder()
+        .setName("role")
+        .setDescription("manage roles of a user")
+        .addUserOption((option) =>
+            option
+                .setName("user")
+                .setDescription("user to manage roles")
+                .setRequired(true),
+        );
     return command.toJSON();
 };
 

@@ -1,5 +1,4 @@
-import { MessageFlags } from "discord.js";
-import commandBuilder from "../utils/createCommand";
+import { MessageFlags, SlashCommandBuilder } from "discord.js";
 import createEmbed from "../utils/createEmbed";
 
 const invoke = async (ctx, requester) => {
@@ -15,10 +14,9 @@ const invoke = async (ctx, requester) => {
 };
 
 const create = () => {
-    const command = commandBuilder({
-        name: "ping",
-        description: "Check bot latency",
-    });
+    const command = new SlashCommandBuilder()
+        .setName("ping")
+        .setDescription("Check bot latency");
     return command.toJSON();
 };
 

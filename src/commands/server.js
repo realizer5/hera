@@ -1,4 +1,4 @@
-import commandBuilder from "../utils/createCommand";
+import { SlashCommandBuilder } from "discord.js";
 import createEmbed from "../utils/createEmbed";
 
 const invoke = async (ctx, requester) => {
@@ -66,10 +66,9 @@ const invoke = async (ctx, requester) => {
 };
 
 const create = () => {
-    const command = commandBuilder({
-        name: "server",
-        description: "Display server information",
-    });
+    const command = new SlashCommandBuilder()
+        .setName("server")
+        .setDescription("Display server information");
     return command.toJSON();
 };
 

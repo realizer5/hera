@@ -75,8 +75,13 @@ console.log(
 client.on(Events.InteractionCreate, async (ctx) => {
     try {
         if (ctx.isStringSelectMenu()) {
-            await ctx.deferUpdate();
-            const [action, userId] = ctx.customId.split(":");
+            const [action, userId, invokerId] = ctx.customId.split(":");
+            if (ctx.user.id !== invokerId) {
+                return ctx.reply({
+                    content: "This menu belongs to someone else.",
+                    ephemeral: true,
+                });
+            }
             if (action !== "role_select") return;
             const member = await ctx.guild.members.fetch(userId);
             const selectedRoles = new Set(ctx.values);

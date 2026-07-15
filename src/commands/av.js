@@ -1,4 +1,4 @@
-import commandBuilder from "../utils/createCommand";
+import { SlashCommandBuilder } from "discord.js";
 import createEmbed from "../utils/createEmbed";
 
 const invoke = async (ctx, requester, args) => {
@@ -23,16 +23,15 @@ const invoke = async (ctx, requester, args) => {
 };
 
 const create = () => {
-    const command = commandBuilder({
-        name: "av",
-        description: "Display user avatar",
-    });
-    command.addUserOption((option) =>
-        option
-            .setName("user")
-            .setDescription("Display a user's avatar")
-            .setRequired(false),
-    );
+    const command = new SlashCommandBuilder()
+        .setName("av")
+        .setDescription("Display user avatar")
+        .addUserOption((option) =>
+            option
+                .setName("user")
+                .setDescription("Display a user's avatar")
+                .setRequired(false),
+        );
     return command.toJSON();
 };
 

@@ -1,5 +1,4 @@
-import { MessageFlags } from "discord.js";
-import commandBuilder from "../utils/createCommand";
+import { MessageFlags, SlashCommandBuilder } from "discord.js";
 
 const invoke = async (ctx, _requester, args) => {
     const count = ctx.options?.getInteger("count") ?? Number(args[0]);
@@ -33,16 +32,15 @@ const invoke = async (ctx, _requester, args) => {
 };
 
 const create = () => {
-    const command = commandBuilder({
-        name: "purge",
-        description: "Delete messages",
-    });
-    command.addIntegerOption((option) =>
-        option
-            .setName("count")
-            .setDescription("number of messages to delete")
-            .setRequired(true),
-    );
+    const command = new SlashCommandBuilder()
+        .setName("purge")
+        .setDescription("Delete messages")
+        .addIntegerOption((option) =>
+            option
+                .setName("count")
+                .setDescription("number of messages to delete")
+                .setRequired(true),
+        );
 
     return command.toJSON();
 };
