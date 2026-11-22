@@ -1,12 +1,12 @@
-import createTextModal from "../utils/createTextModal";
+import { createTextModal } from "../../utils/components.js";
 
 const invoke = async (ctx) => {
     const modal = createTextModal({
         modalCustomId: "modal_captcha",
-        title: "Human Verification",
+        title: "🛡️ Verify you're human",
         inputCustomId: "answer_captcha",
-        inputLabel: "Verify Captcha",
-        inputPlaceholder: "type captcha",
+        inputLabel: "Captcha answer",
+        inputPlaceholder: "Type the characters you see",
     });
     await ctx.showModal(modal);
 };

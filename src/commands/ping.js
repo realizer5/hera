@@ -1,23 +1,30 @@
-import { MessageFlags, SlashCommandBuilder } from "discord.js";
-import createEmbed from "../utils/createEmbed";
+import { SlashCommandBuilder } from "discord.js";
+import { createEmbed, EMOJI } from "../utils/embeds.js";
+import { replyPrivate } from "../utils/responses.js";
 
 const invoke = async (ctx, requester) => {
     const responseLatency = Date.now() - ctx.createdTimestamp;
-    const embed = createEmbed({ title: "Pong!", requester });
-    embed.addFields({
-        name: "Response Latency",
-        value: `${responseLatency} ms`,
-        inline: true,
+    const wsPing = ctx.client.ws.ping;
+    const embed = createEmbed({
+        title: `${EMOJI.clock} Pong!`,
+        description: "Hera is responding.",
+        requester,
     });
-    const payload = { embeds: [embed], flags: MessageFlags.Ephemeral };
-    await ctx.reply(payload);
+    embed.addFields(
+        { name: "Response", value: `${responseLatency} ms`, inline: true },
+        {
+            name: "Gateway",
+            value: wsPing >= 0 ? `${wsPing} ms` : "Connecting…",
+            inline: true,
+        },
+    );
+    await replyPrivate(ctx, { embeds: [embed] });
 };
 
-const create = () => {
-    const command = new SlashCommandBuilder()
+const create = () =>
+    new SlashCommandBuilder()
         .setName("ping")
-        .setDescription("Check bot latency");
-    return command.toJSON();
-};
+        .setDescription("Check bot latency")
+        .toJSON();
 
 export { create, invoke };

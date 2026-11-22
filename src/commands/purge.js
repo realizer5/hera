@@ -1,38 +1,64 @@
-import { MessageFlags, SlashCommandBuilder } from "discord.js";
+import { SlashCommandBuilder } from "discord.js";
+import { isSlashCommand } from "../utils/context.js";
+import { errorEmbed, successEmbed } from "../utils/embeds.js";
+import { replyPrivate } from "../utils/responses.js";
 
-const invoke = async (ctx, _requester, args) => {
-    const count = ctx.options?.getInteger("count") ?? Number(args[0]);
-    const payload = {
-        content: `🧹 Deleting **${count}** messages...`,
-        flags: MessageFlags.Ephemeral,
-    };
-    if (count < 1 || count > 100 || !count) {
-        payload.content = "Please provide a number between **1 and 100**";
-        return await ctx.reply(payload);
+const invoke = async (ctx, requester, args = []) => {
+    const isSlash = isSlashCommand(ctx);
+    const count = isSlash ? ctx.options.getInteger("count") : Number(args[0]);
+
+    if (!Number.isInteger(count) || count < 1 || count > 100) {
+        await replyPrivate(ctx, {
+            embeds: [
+                errorEmbed(
+                    "Invalid amount",
+                    "Please provide a number between **1 and 100**.",
+                    requester,
+                ),
+            ],
+        });
+        return;
     }
+
     try {
-        if (!ctx.isChatInputCommand) await ctx.delete();
+        if (!isSlash) await ctx.delete();
         const deleted = await ctx.channel.bulkDelete(count, true);
-        payload.content = `Deleted ${deleted.size} messages`;
-        if (ctx.isChatInputCommand) {
-            await ctx.reply(payload);
-        } else {
-            const sent = await ctx.channel.send(payload.content);
-            setTimeout(() => {
-                sent.delete();
-            }, 2000);
+        const embed = successEmbed(
+            "Messages deleted",
+            `🧹 Deleted **${deleted.size}** messages.`,
+            requester,
+        );
+
+        if (isSlash) {
+            await replyPrivate(ctx, { embeds: [embed] });
+            return;
         }
-    } catch (error) {
+
+        const sent = await ctx.channel.send({ embeds: [embed] });
+        setTimeout(() => void sent.delete().catch(() => undefined), 2000);
+    }
+    catch (error) {
         console.error("Bulk delete error:", error);
-        payload.content =
-            "Failed to delete messages.\n" +
-            "• Messages must be **under 14 days** old";
-        await sent.edit(payload);
+        const embed = errorEmbed(
+            "Couldn't delete messages",
+            "Messages must be **under 14 days** old, and I need permission to manage messages.",
+            requester,
+        );
+
+        if (!isSlash) {
+            await ctx.channel.send({ embeds: [embed] });
+            return;
+        }
+        if (ctx.deferred || ctx.replied) {
+            await ctx.editReply({ embeds: [embed] });
+            return;
+        }
+        await replyPrivate(ctx, { embeds: [embed] });
     }
 };
 
-const create = () => {
-    const command = new SlashCommandBuilder()
+const create = () =>
+    new SlashCommandBuilder()
         .setName("purge")
         .setDescription("Delete messages")
         .addIntegerOption((option) =>
@@ -40,9 +66,7 @@ const create = () => {
                 .setName("count")
                 .setDescription("number of messages to delete")
                 .setRequired(true),
-        );
-
-    return command.toJSON();
-};
+        )
+        .toJSON();
 
 export { create, invoke };
