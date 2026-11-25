@@ -5,7 +5,7 @@
  * config objects. This keeps modules testable and fails fast on bad setup.
  */
 
-const read = (name, fallback) => process.env[name] ?? fallback;
+const read = (name, fallback) => Bun.env[name] ?? fallback;
 
 const required = (name) => {
     const value = read(name);
@@ -25,10 +25,9 @@ const credentials = () =>
 export const loadBotConfig = () =>
     Object.freeze({
         ...credentials(),
-        ownerIds: new Set([required("OWNER_ID"), required("OWNER_GF_ID")]),
-        roleId: required("ROLE_ID"),
-        unverifiedRoleId: required("UNVERIFIED_ROLE_ID"),
         prefix: read("PREFIX", "."),
+        mongoUrl: read("MONGODB_URI") ?? null,
+        mongoDbName: read("MONGO_DB_NAME") ?? "hera",
     });
 
 /** Only the credentials needed to register slash commands. */

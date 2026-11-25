@@ -1,8 +1,7 @@
 import { join } from "node:path";
 import { Collection } from "discord.js";
-import { Glob } from "bun";
 
-const glob = new Glob("*.js");
+const glob = new Bun.Glob("*.js");
 
 const isFn = (value) => typeof value === "function";
 const warn = (file, reason) => console.warn(`[WARN] ${file}: ${reason}`);
@@ -25,16 +24,28 @@ const loaders = {
                 warn(file, "create() must return a named command");
                 continue;
             }
-            registry.commands.set(data.name, { data, invoke: module.invoke });
+            registry.commands.set(data.name, {
+                data,
+                invoke: module.invoke,
+                permission: module.requiredPermission ?? null,
+            });
         }
     },
     async buttons(directory, registry) {
         for await (const [file, module] of loadModules(directory)) {
-            if (typeof module.customId !== "string" || !isFn(module.invoke)) {
-                warn(file, "missing customId or invoke()");
+            if (!isFn(module.invoke)) {
+                warn(file, "missing invoke()");
                 continue;
             }
-            registry.buttons.set(module.customId, module.invoke);
+            if (typeof module.customId === "string") {
+                registry.buttons.set(module.customId, module.invoke);
+                continue;
+            }
+            if (typeof module.prefix === "string") {
+                registry.buttonPrefixes.set(module.prefix, module.invoke);
+                continue;
+            }
+            warn(file, "button needs customId or prefix");
         }
     },
     async modals(directory, registry) {
@@ -65,6 +76,7 @@ export async function createRegistry(paths, sections = Object.keys(loaders)) {
     const registry = {
         commands: new Collection(),
         buttons: new Collection(),
+        buttonPrefixes: new Collection(),
         modals: new Collection(),
         selectMenus: new Collection(),
     };

@@ -1,30 +1,30 @@
-import { SlashCommandBuilder } from "discord.js";
+import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { createEmbed, EMOJI } from "../utils/embeds.js";
-import { replyPrivate } from "../utils/responses.js";
+
+export const requiredPermission = PermissionFlagsBits.ManageGuild;
 
 const invoke = async (ctx, requester) => {
-    const responseLatency = Date.now() - ctx.createdTimestamp;
-    const wsPing = ctx.client.ws.ping;
-    const embed = createEmbed({
-        title: `${EMOJI.clock} Pong!`,
-        description: "Hera is responding.",
-        requester,
+    const started = Bun.nanoseconds();
+    const latency = Date.now() - (ctx.createdTimestamp ?? Date.now());
+    const processing = Number(Bun.nanoseconds() - started) / 1e6;
+
+    await ctx.reply({
+        embeds: [
+            createEmbed({
+                title: `${EMOJI.pulse} Pong!`,
+                description:
+                    `**${latency} ms** gateway latency · processed in ` +
+                    `**${processing.toFixed(2)} ms**`,
+                requester,
+            }),
+        ],
     });
-    embed.addFields(
-        { name: "Response", value: `${responseLatency} ms`, inline: true },
-        {
-            name: "Gateway",
-            value: wsPing >= 0 ? `${wsPing} ms` : "Connecting…",
-            inline: true,
-        },
-    );
-    await replyPrivate(ctx, { embeds: [embed] });
 };
 
 const create = () =>
     new SlashCommandBuilder()
         .setName("ping")
-        .setDescription("Check bot latency")
+        .setDescription("Check the bot's response latency")
         .toJSON();
 
 export { create, invoke };

@@ -4,16 +4,23 @@ Hera is a Bun + discord.js administration bot for role management, moderation, a
 
 ## Features
 
-- **User & role management** — one `/role` command with `add`, `remove`, and `manage` subcommands
-- **Moderation** — purge messages (1-100, slash command or `.purge 10`)
+- **User & role management** — one `/role` command with `user`, `action`, and optional `role`; manage mode uses visible ✅/❌ toggle buttons
+- **Moderation** — purge messages, channel lockdown/unlock, invite pause/resume, and slowmode (permission-gated)
 - **Interactive UI** — buttons, modals, embeds, and select menus
-- **Verification** — CAPTCHA challenge with a 2-minute expiry, grants a configured role on success
-- **Server info & latency** — `/server`, `/ping`, `/av`
+- **Verification** — CAPTCHA challenge with a 2-minute expiry; challenges are stored in MongoDB with an in-memory fallback, and success grants the `Verified` role
+- **Server info & latency** — `/server`, `/ping`, and `/av` with buttons to switch between avatar, banner, server picture, and server icon
 - **Fast startup** — single Bun runtime, file-based module discovery
 
 ## Tech stack
 
-Bun, discord.js v14, JavaScript (ESM), node-canvas for CAPTCHA images.
+Bun, discord.js v14, JavaScript (ESM), node-canvas for CAPTCHA images, MongoDB for captcha persistence.
+
+## Performance notes
+
+- Config is read through `Bun.env`, and feature modules are discovered with `Bun.Glob`.
+- CAPTCHA answers are hashed with Bun's native `Bun.CryptoHasher`; the image canvas is allocated once and reused.
+- Verification consumes a challenge with one atomic Mongo `findOneAndDelete` instead of a read plus delete.
+- `/ping` uses `Bun.nanoseconds()` for sub-millisecond detail and replies with a single Discord API call.
 
 ## Installation
 
@@ -32,11 +39,9 @@ Fill in `.env`:
 | --- | --- |
 | `TOKEN` | Bot token |
 | `APPLICATION_ID` | Discord application ID |
-| `OWNER_ID` | User allowed to run commands |
-| `OWNER_GF_ID` | Second allowed user |
-| `ROLE_ID` | Role granted after verification |
-| `UNVERIFIED_ROLE_ID` | Role assigned to new members |
 | `PREFIX` | Prefix for message commands (default `.`) |
+| `MONGODB_URI` | Optional MongoDB connection string (Atlas M0 free tier works) |
+| `MONGO_DB_NAME` | Database name (default `hera`) |
 
 ### Scripts
 
@@ -47,22 +52,48 @@ bun run dep   # register slash commands (run after adding/changing one)
 bun run lint  # eslint
 ```
 
+## Database (MongoDB)
+
+Hera uses MongoDB for CAPTCHA challenges and per-server verification roles. Set `MONGODB_URI` to an Atlas connection string; the free M0 cluster is enough. Then restart. The bot creates two collections:
+
+- `captchas` — a TTL index on `expiresAt` (2 minutes) and a unique index on `userId`
+- `guild_config` — one document per server, keyed by a unique `guildId`, with `verifiedRoleId`, `unverifiedRoleId`, and `updatedAt`
+
+The `guild_config` entry is created automatically the first time verification or a member join happens in that server. Hera resolves the roles named `Verified` and `Unverified`, creates them if it has Manage Roles, and saves their IDs. Later lookups use the saved IDs first and fall back to names if a role was deleted. A future update can expose these as configurable options.
+
+Answers are stored as SHA-256 hashes, never plaintext. If `MONGODB_URI` is missing or the connection fails at startup, Hera logs a warning and keeps using local fallbacks — verification continues to work.
+
+On Atlas, add a database user, allow network access from Railway (a `0.0.0.0/0` rule is simplest but requires a strong password), then copy the connection string into Railway's `MONGODB_URI` variable.
+
 ## Available commands
 
-All commands are restricted to the two owner IDs in `.env`. Prefix equivalents use `PREFIX` (`.` by default).
+Access is based on Discord permissions only — there are no owner IDs or role IDs in `.env`. A command with no required permission is public. Administrator satisfies every check, as Discord intends. Prefix equivalents use `PREFIX` (`.` by default).
 
-| Slash command | Prefix | Purpose |
+| Slash command | Prefix | Required permission |
 | --- | --- | --- |
-| `/role add @user @role` | `.role add @user @role` | Give a role to a user |
-| `/role remove @user @role` | `.role remove @user @role` | Remove a role from a user |
-| `/role manage @user` | `.role manage @user` | Select menu to add/remove several roles at once |
-| `/purge <count>` | `.purge <count>` | Delete 1-100 recent messages |
-| `/verify` | `.verify` | Post the verification panel |
-| `/ping` | `.ping` | Show response latency |
-| `/server` | `.server` | Show server information |
-| `/av [user]` | `.av [user]` | Show a user's avatar |
+| `/role user:@member action:<add\|remove\|manage> role:@role` | `.role @member <add\|remove\|manage> [@role]` | Manage Roles |
+| `/purge <count>` | `.purge <count>` | Manage Messages |
+| `/lockdown [#channel]` | `.lockdown [#channel]` | Manage Channels |
+| `/unlock [#channel]` | `.unlock [#channel]` | Manage Channels |
+| `/invites pause [hours]` | `.invites pause [hours]` | Manage Guild |
+| `/invites resume` | `.invites resume` | Manage Guild |
+| `/slowmode <seconds> [#channel]` | `.slowmode <seconds> [#channel]` | Manage Channels |
+| `/verify` | `.verify` | Manage Guild |
+| `/ping` | `.ping` | Manage Guild |
+| `/server` | `.server` | Manage Guild |
+| `/av [user]` | `.av [user]` | Manage Guild |
 
-The verification button and captcha modal are public; only commands are owner-only.
+`/av` shows avatar, banner, server picture, and server icon with buttons to switch between them.
+
+`/role` with `action:manage` opens a grid of ✅/❌ buttons — one per editable role, up to 25. Green ✅ means the member already has that role; grey ❌ means they don't. Clicking a button adds or removes the role immediately and refreshes the grid. Only the moderator who opened the menu can toggle it.
+
+## Verification roles
+
+Hera finds its verification roles **by name** in each server: `Verified` is granted after a successful captcha, and `Unverified` is assigned to new members. If either is missing and Hera has Manage Roles, it creates the role automatically. No role IDs are configured anywhere.
+
+The verification button and captcha modal stay public. Lockdown snapshots live in memory, so a restart loses them — `/unlock` then falls back to the channel's default permission state.
+
+Hera also checks its own permissions before every moderation API call: channel commands need **Manage Channels** in that channel, and invite commands need **Manage Guild**. When a check fails, Hera replies with a clear error card instead of an API error.
 
 ## Architecture
 
@@ -90,12 +121,12 @@ src/
 │
 ├── commands/                 # slash + prefix command definitions
 ├── interactions/
-│   ├── buttons/              # button handlers (exact customId match)
+│   ├── buttons/              # button handlers (exact customId or prefix match)
 │   ├── modals/               # modal submit handlers (exact customId match)
 │   └── selectMenus/          # select menu handlers (customId prefix match)
 │
-├── services/                 # stateful business logic (captcha store, etc.)
-└── utils/                    # pure helpers (embeds, components, resolvers, replies, context)
+├── services/                 # stateful logic (database, captcha store, lockdown snapshots)
+└── utils/                    # helpers (embeds, authorization, permissions, channels, resolvers, avatarView, roleView, verificationRoles)
 ```
 
 Dependencies are passed to modules as a `dependencies` object (`{ config, registry }`), so feature modules never read `process.env` or reach back into the client.
@@ -117,8 +148,9 @@ Shared helpers for commands that work with both input styles: `readSubcommand(ct
 
 1. Drop a file in the matching folder; the registry loads `*.js` automatically.
 2. Export the expected contract:
-   - Command: `create()` returning a `SlashCommandBuilder(...).toJSON()` (subcommands supported), and `invoke()`.
-   - Button / modal: `customId` string and `invoke()`.
+   - Command: `create()` returning a `SlashCommandBuilder(...).toJSON()` (subcommands supported), `invoke()`, and optionally `requiredPermission = PermissionFlagsBits....` (defaults to public).
+   - Button: `customId` for an exact match or `prefix` for dynamic IDs, plus `invoke()`.
+   - Modal: `customId` string and `invoke()`.
    - Select menu: `prefix` string and `invoke()`.
 3. Run `bun run dep` if you added or changed a slash command.
 

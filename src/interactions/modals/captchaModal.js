@@ -1,10 +1,11 @@
 import { MessageFlags } from "discord.js";
 import { verifyCaptcha } from "../../services/captcha.js";
 import { errorEmbed, successEmbed } from "../../utils/embeds.js";
+import { verifiedRole } from "../../utils/verificationRoles.js";
 
-const invoke = async (ctx, { config }) => {
+const invoke = async (ctx) => {
     const answer = ctx.fields.getTextInputValue("answer_captcha");
-    if (!verifyCaptcha(ctx.user.id, answer)) {
+    if (!(await verifyCaptcha(ctx.user.id, answer))) {
         await ctx.reply({
             embeds: [
                 errorEmbed(
@@ -18,16 +19,14 @@ const invoke = async (ctx, { config }) => {
         return;
     }
 
-    const role = ctx.guild.roles.cache.get(config.roleId);
-    if (!role) {
-        console.error(
-            `[ERROR] Verified role ${config.roleId} not found in ${ctx.guild.name}`,
-        );
+    const role = await verifiedRole(ctx.guild);
+    if (!role || !role.editable) {
+        console.error(`[ERROR] Verified role unavailable in ${ctx.guild.name}`);
         await ctx.reply({
             embeds: [
                 errorEmbed(
                     "Setup issue",
-                    "The verified role is missing. Please contact a moderator.",
+                    "I couldn't find or assign a role named **Verified**. Ask a moderator to add it below my highest role.",
                     ctx.user,
                 ),
             ],

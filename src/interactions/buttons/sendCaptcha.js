@@ -4,7 +4,7 @@ import { createButton } from "../../utils/components.js";
 import { createEmbed, errorEmbed } from "../../utils/embeds.js";
 
 const invoke = async (ctx) => {
-    const image = createCaptcha(ctx.user.id);
+    const image = await createCaptcha(ctx.user.id);
     if (!image) {
         await ctx.reply({
             embeds: [

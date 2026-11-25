@@ -4,9 +4,9 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "start": "bun ./src/index.js",
+    "start": "FONTCONFIG_FILE=$PWD/fonts/fontconfig.conf bun ./src/index.js",
     "dep": "bun ./src/deploy-commands.js",
-    "dev": "bun --watch ./src/index.js",
+    "dev": "FONTCONFIG_FILE=$PWD/fonts/fontconfig.conf bun --watch ./src/index.js",
     "lint": "eslint src"
   },
   "devDependencies": {
@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "canvas": "^3.2.3",
-    "discord.js": "^14.28.1"
+    "discord.js": "^14.28.1",
+    "mongodb": "^7.9.1"
   }
 }

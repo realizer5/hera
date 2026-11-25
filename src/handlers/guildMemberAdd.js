@@ -1,9 +1,11 @@
-export async function handleGuildMemberAdd(member, { config }) {
+import { unverifiedRole } from "../utils/verificationRoles.js";
+
+export async function handleGuildMemberAdd(member) {
     try {
-        const role = member.guild.roles.cache.get(config.unverifiedRoleId);
+        const role = await unverifiedRole(member.guild);
         if (!role) {
             console.warn(
-                `[WARN] Unverified role ${config.unverifiedRoleId} not found in ${member.guild.name}`,
+                `[WARN] Could not find/create the Unverified role in ${member.guild.name}`,
             );
             return;
         }

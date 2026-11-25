@@ -13,6 +13,6 @@ export function registerEvents(client, dependencies) {
         void handleMessage(ctx, dependencies),
     );
     client.on(Events.GuildMemberAdd, (member) =>
-        void handleGuildMemberAdd(member, dependencies),
+        void handleGuildMemberAdd(member),
     );
 }

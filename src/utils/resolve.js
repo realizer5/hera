@@ -18,14 +18,34 @@ export async function resolveMember(ctx, args = []) {
     return id ? ctx.guild.members.fetch(id).catch(() => null) : null;
 }
 
-/** Resolve a Role from slash options, mentions, or the second raw ID argument. */
+/** Resolve a Role from slash options, mentions, or any raw role ID argument. */
 export function resolveRole(ctx, args = []) {
     if (isSlashCommand(ctx)) {
         return ctx.options.getRole("role");
     }
+    const mentioned = ctx.mentions.roles.first();
+    if (mentioned) return mentioned;
+
+    const id = args.find(
+        (value) => isId(value) && ctx.guild.roles.cache.has(value),
+    );
+    return id ? ctx.guild.roles.cache.get(id) : null;
+}
+
+/** Resolve a GuildChannel from slash options, mentions, a raw ID, or the current channel. */
+export function resolveChannel(ctx, args = []) {
+    if (isSlashCommand(ctx)) {
+        return ctx.options.getChannel("channel") ?? ctx.channel ?? null;
+    }
+
+    const mentioned = ctx.mentions?.channels?.first();
+    if (mentioned) return mentioned;
+
+    const id = isId(args[0]) ? args[0] : undefined;
     return (
-        ctx.mentions.roles.first() ??
-        (isId(args[1]) ? ctx.guild.roles.cache.get(args[1]) : null)
+        (id ? ctx.guild?.channels?.cache?.get(id) : null) ??
+        ctx.channel ??
+        null
     );
 }
 

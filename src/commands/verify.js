@@ -1,6 +1,8 @@
-import { SlashCommandBuilder } from "discord.js";
+import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { createButton } from "../utils/components.js";
 import { createEmbed, EMOJI } from "../utils/embeds.js";
+
+export const requiredPermission = PermissionFlagsBits.ManageGuild;
 
 const invoke = async (ctx, requester) => {
     const embed = createEmbed({

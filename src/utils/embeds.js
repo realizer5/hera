@@ -37,6 +37,7 @@ export const createEmbed = ({
     requester,
     color = COLORS.primary,
     image,
+    thumbnail,
     description = null,
 }) => {
     const embed = new EmbedBuilder()
@@ -46,6 +47,7 @@ export const createEmbed = ({
         .setFooter(footerFor(requester))
         .setTimestamp();
 
+    if (thumbnail) embed.setThumbnail(thumbnail);
     return image ? embed.setImage(image) : embed;
 };
 

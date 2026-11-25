@@ -1,4 +1,4 @@
-import { isOwner } from "../utils/authorization.js";
+import { permissionLabel, userHas } from "../utils/authorization.js";
 import { errorEmbed } from "../utils/embeds.js";
 
 export async function handleMessage(ctx, dependencies) {
@@ -13,12 +13,12 @@ export async function handleMessage(ctx, dependencies) {
     const command = registry.commands.get(name);
     if (!command) return;
 
-    if (!isOwner(config, ctx.author.id)) {
+    if (!userHas(ctx, command.permission)) {
         await ctx.reply({
             embeds: [
                 errorEmbed(
-                    "Not authorized",
-                    "Only the bot owner can use this command. 😎",
+                    "Missing permission",
+                    `You need **${permissionLabel(command.permission)}** to use this command.`,
                     ctx.author,
                 ),
             ],

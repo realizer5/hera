@@ -3,8 +3,10 @@ import { loadBotConfig } from "./config/env.js";
 import { paths } from "./config/constants.js";
 import { createRegistry } from "./registry.js";
 import { registerEvents } from "./events/register.js";
+import { closeDatabase, initDatabase } from "./services/database.js";
 
 const config = loadBotConfig();
+await initDatabase(config);
 const registry = await createRegistry(paths);
 const client = createClient();
 
@@ -24,13 +26,14 @@ process.on("uncaughtException", (error) => {
     process.exit(1);
 });
 
-const shutdown = (signal) => {
+const shutdown = async (signal) => {
     console.log(`${signal} received, shutting down...`);
     client.destroy();
+    await closeDatabase();
     process.exit(0);
 };
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
 await client.login(config.token);

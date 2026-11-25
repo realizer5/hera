@@ -1,7 +1,9 @@
-import { SlashCommandBuilder } from "discord.js";
+import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { isSlashCommand } from "../utils/context.js";
 import { errorEmbed, successEmbed } from "../utils/embeds.js";
 import { replyPrivate } from "../utils/responses.js";
+
+export const requiredPermission = PermissionFlagsBits.ManageMessages;
 
 const invoke = async (ctx, requester, args = []) => {
     const isSlash = isSlashCommand(ctx);

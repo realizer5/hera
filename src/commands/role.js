@@ -1,17 +1,16 @@
-import {
-    ActionRowBuilder,
-    SlashCommandBuilder,
-    StringSelectMenuBuilder,
-} from "discord.js";
-import { readSubcommand } from "../utils/commandInput.js";
-import { actorId } from "../utils/context.js";
-import { createEmbed, EMOJI, errorEmbed, successEmbed } from "../utils/embeds.js";
+import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { readAction } from "../utils/commandInput.js";
+import { errorEmbed, successEmbed } from "../utils/embeds.js";
 import { replyPrivate } from "../utils/responses.js";
 import { resolveMember, resolveRole } from "../utils/resolve.js";
+import { buildRoleView, selectableRoles } from "../utils/roleView.js";
 
-export const prefix = "role_select:";
+export const requiredPermission = PermissionFlagsBits.ManageRoles;
 
-const usage = "Use /role add|remove|manage (or .role add|remove|manage)";
+const ACTIONS = new Set(["add", "remove", "manage"]);
+const usage =
+    "Use /role with a user, an action (add/remove/manage), and a role for " +
+    "add/remove. Prefix: `.role @user add @role`.";
 
 const fail = (ctx, requester, title, description) =>
     replyPrivate(ctx, {
@@ -23,21 +22,34 @@ const done = (ctx, requester, title, description) =>
         embeds: [successEmbed(title, description, requester)],
     });
 
-const add = async (ctx, requester, args) => {
+const withUserAndRole = async (ctx, requester, args) => {
     const user = await resolveMember(ctx, args);
+    if (!user) {
+        await fail(ctx, requester, "User not found", "Mention a valid member.");
+        return null;
+    }
     const role = resolveRole(ctx, args);
-
-    if (!user || !role) {
-        return fail(ctx, requester, "Role not found", "User or role not found.");
+    if (!role) {
+        await fail(ctx, requester, "Role not found", "Mention a valid role.");
+        return null;
     }
     if (!role.editable) {
-        return fail(
+        await fail(
             ctx,
             requester,
             "Role locked",
             "I can't edit that role. My highest role must be above it.",
         );
+        return null;
     }
+    return { user, role };
+};
+
+const add = async (ctx, requester, args) => {
+    const target = await withUserAndRole(ctx, requester, args);
+    if (!target) return;
+    const { user, role } = target;
+
     if (user.roles.cache.has(role.id)) {
         return fail(
             ctx,
@@ -57,20 +69,10 @@ const add = async (ctx, requester, args) => {
 };
 
 const remove = async (ctx, requester, args) => {
-    const user = await resolveMember(ctx, args);
-    const role = resolveRole(ctx, args);
+    const target = await withUserAndRole(ctx, requester, args);
+    if (!target) return;
+    const { user, role } = target;
 
-    if (!user || !role) {
-        return fail(ctx, requester, "Role not found", "User or role not found.");
-    }
-    if (!role.editable) {
-        return fail(
-            ctx,
-            requester,
-            "Role locked",
-            "I can't edit that role. My highest role must be above it.",
-        );
-    }
     if (!user.roles.cache.has(role.id)) {
         return fail(
             ctx,
@@ -95,10 +97,7 @@ const manage = async (ctx, requester, args) => {
         return fail(ctx, requester, "User not found", "Mention a valid member.");
     }
 
-    const roles = ctx.guild.roles.cache.filter(
-        (role) => role.name !== "@everyone" && role.editable,
-    );
-    if (roles.size === 0) {
+    if (selectableRoles(ctx.guild).size === 0) {
         return fail(
             ctx,
             requester,
@@ -107,89 +106,45 @@ const manage = async (ctx, requester, args) => {
         );
     }
 
-    const embed = createEmbed({
-        title: `${EMOJI.role} Manage roles for ${user.user.username}`,
-        description:
-            "Tick the roles you want this member to have, then press **Submit**.",
-        image: user.displayAvatarURL({ dynamic: true, size: 128 }),
-        requester,
-    });
-
-    const menu = new StringSelectMenuBuilder()
-        .setCustomId(`${prefix}${user.id}:${actorId(ctx)}`)
-        .setPlaceholder("Choose roles (up to 5)")
-        .setMaxValues(Math.min(5, roles.size))
-        .setOptions(
-            roles
-                .map((role) => ({
-                    label: role.name,
-                    value: role.id,
-                    default: user.roles.cache.has(role.id),
-                }))
-                .slice(0, 25),
-        );
-
-    return ctx.reply({
-        embeds: [embed],
-        components: [new ActionRowBuilder().addComponents(menu)],
-    });
+    return ctx.reply(buildRoleView(ctx, user, requester));
 };
 
-const actions = { add, remove, manage };
+const handlers = { add, remove, manage };
 
 const invoke = async (ctx, requester, args = []) => {
-    const action = readSubcommand(ctx, args);
-    const handler = actions[action];
-    if (!handler) {
-        return fail(
-            ctx,
-            requester,
-            "Unknown action",
-            usage,
-        );
+    const action = readAction(ctx, args);
+    if (!action || !ACTIONS.has(action)) {
+        return fail(ctx, requester, "Unknown action", usage);
     }
-    await handler(ctx, requester, args);
+    return handlers[action](ctx, requester, args);
 };
-
-const withUserAndRole = (subcommand) =>
-    subcommand
-        .addUserOption((option) =>
-            option
-                .setName("user")
-                .setDescription("User to manage")
-                .setRequired(true),
-        )
-        .addRoleOption((option) =>
-            option
-                .setName("role")
-                .setDescription("Role to use")
-                .setRequired(true),
-        );
 
 const create = () =>
     new SlashCommandBuilder()
         .setName("role")
-        .setDescription("Manage user roles")
-        .addSubcommand((sub) =>
-            withUserAndRole(
-                sub.setName("add").setDescription("Give a role to a user"),
-            ),
+        .setDescription("Add, remove, or manage a member's roles")
+        .addUserOption((option) =>
+            option
+                .setName("user")
+                .setDescription("Member to manage")
+                .setRequired(true),
         )
-        .addSubcommand((sub) =>
-            withUserAndRole(
-                sub.setName("remove").setDescription("Remove a role from a user"),
-            ),
-        )
-        .addSubcommand((sub) =>
-            sub
-                .setName("manage")
-                .setDescription("Manage all roles of a user")
-                .addUserOption((option) =>
-                    option
-                        .setName("user")
-                        .setDescription("User to manage")
-                        .setRequired(true),
+        .addStringOption((option) =>
+            option
+                .setName("action")
+                .setDescription("What to do")
+                .setRequired(true)
+                .addChoices(
+                    { name: "Add a role", value: "add" },
+                    { name: "Remove a role", value: "remove" },
+                    { name: "Manage all roles", value: "manage" },
                 ),
+        )
+        .addRoleOption((option) =>
+            option
+                .setName("role")
+                .setDescription("Role to add or remove (not needed for manage)")
+                .setRequired(false),
         )
         .toJSON();
 
