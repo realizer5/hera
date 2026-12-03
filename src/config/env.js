@@ -21,11 +21,29 @@ const credentials = () =>
         applicationId: required("APPLICATION_ID"),
     });
 
+/** Railway injects PORT; a local run falls back to 3000. */
+const apiPort = () => {
+    const value = Number(read("PORT", "3000"));
+    return Number.isInteger(value) && value >= 1 && value <= 65535
+        ? value
+        : 3000;
+};
+
+/** Comma-separated browser origins allowed to read the status API. */
+const allowedOrigins = () =>
+    String(read("ALLOWED_ORIGINS", ""))
+        .split(",")
+        .map((value) => value.trim().replace(/\/+$/, ""))
+        .filter(Boolean);
+
 /** Full configuration needed by the running bot. */
 export const loadBotConfig = () =>
     Object.freeze({
         ...credentials(),
         prefix: read("PREFIX", "."),
+        port: apiPort(),
+        allowedOrigins: allowedOrigins(),
+        statusApiToken: read("STATUS_API_TOKEN") || null,
         mongoUrl: read("MONGODB_URI") ?? null,
         mongoDbName: read("MONGO_DB_NAME") ?? "hera",
     });

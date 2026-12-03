@@ -19,6 +19,9 @@ export const EMOJI = Object.freeze({
     clock: "🕒",
     image: "🖼️",
     server: "🏠",
+    owner: "👑",
+    boost: "🚀",
+    channel: "💬",
     broom: "🧹",
 });
 

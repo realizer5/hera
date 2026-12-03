@@ -6,14 +6,17 @@ Hera is a Bun + discord.js administration bot for role management, moderation, a
 
 - **User & role management** — one `/role` command with `user`, `action`, and optional `role`; manage mode uses visible ✅/❌ toggle buttons
 - **Moderation** — purge messages, channel lockdown/unlock, invite pause/resume, and slowmode (permission-gated)
+- **Private audit + cases** — warn, timeout, kick, and ban write numbered cases and post them to a private audit channel
+- **Channel creation** — one `/channel` command for text, voice, and category channels, with voice user limit and bitrate options
 - **Interactive UI** — buttons, modals, embeds, and select menus
-- **Verification** — CAPTCHA challenge with a 2-minute expiry; challenges are stored in MongoDB with an in-memory fallback, and success grants the `Verified` role
-- **Server info & latency** — `/server`, `/ping`, and `/av` with buttons to switch between avatar, banner, server picture, and server icon
+- **Verification** — opt-in `/setup` picks existing roles; CAPTCHA challenges expire after 2 minutes and success grants the configured verified role
+- **Server info & latency** — `/server` with compact server stats, `/ping` latency, and `/av` with buttons to switch between avatar, banner, server picture, and server icon
+- **Status API** — read-only `/api/health` and `/api/status` served by the same Bun process
 - **Fast startup** — single Bun runtime, file-based module discovery
 
 ## Tech stack
 
-Bun, discord.js v14, JavaScript (ESM), node-canvas for CAPTCHA images, MongoDB for captcha persistence.
+Bun, discord.js v14, JavaScript (ESM), node-canvas for CAPTCHA images, MongoDB for captcha persistence, per-server setup, and moderation cases, plus a small built-in HTTP status API.
 
 ## Performance notes
 
@@ -42,6 +45,9 @@ Fill in `.env`:
 | `PREFIX` | Prefix for message commands (default `.`) |
 | `MONGODB_URI` | Optional MongoDB connection string (Atlas M0 free tier works) |
 | `MONGO_DB_NAME` | Database name (default `hera`) |
+| `PORT` | HTTP port for the status API (Railway injects this; default `3000`) |
+| `ALLOWED_ORIGINS` | Comma-separated portfolio origins allowed by browser CORS (no trailing slash) |
+| `STATUS_API_TOKEN` | Optional bearer token for strict server-to-server access |
 
 ### Scripts
 
@@ -54,12 +60,16 @@ bun run lint  # eslint
 
 ## Database (MongoDB)
 
-Hera uses MongoDB for CAPTCHA challenges and per-server verification roles. Set `MONGODB_URI` to an Atlas connection string; the free M0 cluster is enough. Then restart. The bot creates two collections:
+Hera uses MongoDB for CAPTCHA challenges, per-server setup, and moderation cases. Set `MONGODB_URI` to an Atlas connection string; the free M0 cluster is enough. Then restart. The bot creates four collections:
 
 - `captchas` — a TTL index on `expiresAt` (2 minutes) and a unique index on `userId`
-- `guild_config` — one document per server, keyed by a unique `guildId`, with `verifiedRoleId`, `unverifiedRoleId`, and `updatedAt`
+- `guild_config` — one document per server, keyed by a unique `guildId`, with `verifiedRoleId`, `unverifiedRoleId`, `assignUnverifiedOnJoin`, `auditLogChannelId`, and `updatedAt`
+- `case_counters` — one document per server with an atomic sequential `value` for case IDs
+- `cases` — unique `guildId + caseId`, plus a `guildId + userId + createdAt` lookup index
 
-The `guild_config` entry is created automatically the first time verification or a member join happens in that server. Hera resolves the roles named `Verified` and `Unverified`, creates them if it has Manage Roles, and saves their IDs. Later lookups use the saved IDs first and fall back to names if a role was deleted. A future update can expose these as configurable options.
+The `guild_config` entry is written only when an administrator runs `/setup` or `/security`. Hera never creates verification roles and never assigns the unverified role on join unless `assignUnverifiedOnJoin` is explicitly enabled there.
+
+Cases are private by default. They are stored in Mongo and only mirrored to the channel chosen with `/security log:#channel`; the public status API never includes case data.
 
 Answers are stored as SHA-256 hashes, never plaintext. If `MONGODB_URI` is missing or the connection fails at startup, Hera logs a warning and keeps using local fallbacks — verification continues to work.
 
@@ -72,6 +82,15 @@ Access is based on Discord permissions only — there are no owner IDs or role I
 | Slash command | Prefix | Required permission |
 | --- | --- | --- |
 | `/role user:@member action:<add\|remove\|manage> role:@role` | `.role @member <add\|remove\|manage> [@role]` | Manage Roles |
+| `/setup [verified_role] [unverified_role] [assign_on_join]` | `.setup @Verified @Unverified [true\|false]` | Manage Guild |
+| `/channel <text\|voice\|category> <name> [category] [user_limit] [bitrate]` | `.channel <text\|voice\|category> <name> [category] [limit] [bitrate]` | Manage Channels |
+| `/security [log:#channel]` | `.security [#channel]` | Manage Guild |
+| `/warn @user reason:<text>` | `.warn @user <reason>` | Manage Messages |
+| `/timeout @user minutes:<n> reason:<text>` | `.timeout @user <minutes> <reason>` | Moderate Members |
+| `/kick @user reason:<text>` | `.kick @user <reason>` | Kick Members |
+| `/ban @user reason:<text> [delete:<hours>]` | `.ban @user [hours] <reason>` | Ban Members |
+| `/cases [user] [limit]` | `.cases [@user] [limit]` | Manage Messages |
+| `/reason case:<n> reason:<text>` | `.reason <case> <reason>` | Manage Guild |
 | `/purge <count>` | `.purge <count>` | Manage Messages |
 | `/lockdown [#channel]` | `.lockdown [#channel]` | Manage Channels |
 | `/unlock [#channel]` | `.unlock [#channel]` | Manage Channels |
@@ -87,13 +106,41 @@ Access is based on Discord permissions only — there are no owner IDs or role I
 
 `/role` with `action:manage` opens a grid of ✅/❌ buttons — one per editable role, up to 25. Green ✅ means the member already has that role; grey ❌ means they don't. Clicking a button adds or removes the role immediately and refreshes the grid. Only the moderator who opened the menu can toggle it.
 
+`/channel` creates text, voice, or category channels. Voice channels accept `user_limit` (`0` = unlimited) and `bitrate` in kbps; the maximum bitrate follows the server's boost level.
+
+Use `/security log:#channel` once to set the private audit channel. Every `/warn`, `/timeout`, `/kick`, `/ban`, and `/reason` writes a numbered case in Mongo and mirrors it there. `/cases` searches those cases; `0` minutes removes a timeout and `0` hours skips message deletion on a ban.
+
 ## Verification roles
 
-Hera finds its verification roles **by name** in each server: `Verified` is granted after a successful captcha, and `Unverified` is assigned to new members. If either is missing and Hera has Manage Roles, it creates the role automatically. No role IDs are configured anywhere.
+Run `/setup` once in the server and pick the existing roles with the role selectors. Hera stores their IDs in `guild_config` and uses them for captcha success. It never creates roles and never guesses by name.
+
+New members receive the Unverified role only when `assign_on_join` was explicitly set to `true` in `/setup`; the default is `false`. Your current server has been seeded with the role IDs you supplied, with join assignment disabled.
 
 The verification button and captcha modal stay public. Lockdown snapshots live in memory, so a restart loses them — `/unlock` then falls back to the channel's default permission state.
 
 Hera also checks its own permissions before every moderation API call: channel commands need **Manage Channels** in that channel, and invite commands need **Manage Guild**. When a check fails, Hera replies with a clear error card instead of an API error.
+
+## Status API
+
+Hera serves a small read-only JSON API from the same Bun process. Railway injects `PORT`; locally the default is `3000`.
+
+- `GET /api/health` — uptime check
+- `GET /api/status` — bot display name, avatar URL, presence/activity, guild count, and uptime
+
+From your portfolio:
+
+```js
+const res = await fetch("https://YOUR-HERA-APP.railway.app/api/status", {
+    cache: "no-store",
+});
+const status = await res.json();
+```
+
+Set `ALLOWED_ORIGINS=https://your-portfolio.com` on Railway. Hera then sends `Access-Control-Allow-Origin` only for that exact origin and answers `403` to other browser origins. Include every origin you use, for example `https://your-portfolio.com,http://localhost:5173` for local testing.
+
+**CORS is browser protection, not authentication.** A script can still fake an `Origin` header with curl. If you need to block everyone except your own backend, set `STATUS_API_TOKEN`, then call Hera from a small server-side proxy on your portfolio host (Cloudflare Worker, Vercel/Netlify function) with `Authorization: Bearer <token>`. Never paste that token into static frontend JavaScript; your portfolio should call its own same-origin proxy route instead.
+
+The API contains no member usernames, member IDs, or activity feed; portfolio activity streaming can be added later without a separate backend.
 
 ## Architecture
 
@@ -116,7 +163,7 @@ src/
 ├── handlers/                 # request routing; contains no Discord UI construction
 │   ├── interaction.js        # slash commands, buttons, modals, select menus
 │   ├── message.js            # prefix commands
-│   ├── guildMemberAdd.js     # assign the unverified role
+│   ├── guildMemberAdd.js     # assign the unverified role only when setup enables it
 │   └── ready.js
 │
 ├── commands/                 # slash + prefix command definitions
@@ -125,7 +172,7 @@ src/
 │   ├── modals/               # modal submit handlers (exact customId match)
 │   └── selectMenus/          # select menu handlers (customId prefix match)
 │
-├── services/                 # stateful logic (database, captcha store, lockdown snapshots)
+├── services/                 # stateful logic (database, captcha/case stores, guild config, lockdown snapshots, status API)
 └── utils/                    # helpers (embeds, authorization, permissions, channels, resolvers, avatarView, roleView, verificationRoles)
 ```
 

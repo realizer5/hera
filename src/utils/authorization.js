@@ -6,6 +6,9 @@ const LABELS = new Map([
     [PermissionFlagsBits.ManageMessages, "Manage Messages"],
     [PermissionFlagsBits.ManageChannels, "Manage Channels"],
     [PermissionFlagsBits.ManageGuild, "Manage Guild"],
+    [PermissionFlagsBits.ModerateMembers, "Moderate Members"],
+    [PermissionFlagsBits.KickMembers, "Kick Members"],
+    [PermissionFlagsBits.BanMembers, "Ban Members"],
 ]);
 
 export const permissionLabel = (bit) =>

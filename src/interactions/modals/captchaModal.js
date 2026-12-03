@@ -26,7 +26,7 @@ const invoke = async (ctx) => {
             embeds: [
                 errorEmbed(
                     "Setup issue",
-                    "I couldn't find or assign a role named **Verified**. Ask a moderator to add it below my highest role.",
+                    "Verification roles aren't ready. Ask an administrator to run **/setup** and select the existing Verified role.",
                     ctx.user,
                 ),
             ],
