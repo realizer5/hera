@@ -4,7 +4,6 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
     verifiedRoleId: null,
     unverifiedRoleId: null,
     assignUnverifiedOnJoin: false,
-    auditLogChannelId: null,
 });
 
 /** guildId -> config, so verification doesn't hit Mongo every time. */

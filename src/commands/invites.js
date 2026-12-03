@@ -1,5 +1,4 @@
 import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
-import { readSubcommand } from "../utils/commandInput.js";
 import { isSlashCommand } from "../utils/context.js";
 import { errorEmbed, successEmbed } from "../utils/embeds.js";
 import { botHas } from "../utils/permissions.js";
@@ -14,6 +13,16 @@ const fail = (ctx, requester, description) =>
         embeds: [errorEmbed("Invite update failed", description, requester)],
     });
 
+/** `pause` disables invites; `start` re-enables them. `resume` is accepted as an alias. */
+const readAction = (ctx, args = []) => {
+    const raw = isSlashCommand(ctx)
+        ? ctx.options.getString("action", false)
+        : args.shift();
+    const action = raw?.toLowerCase();
+    if (action === "resume") return "start";
+    return action;
+};
+
 const invoke = async (ctx, requester, args = []) => {
     if (!ctx.guild) {
         return fail(ctx, requester, "This command only works in a server.");
@@ -22,9 +31,9 @@ const invoke = async (ctx, requester, args = []) => {
         return fail(ctx, requester, "I need **Manage Guild** permission to change invites.");
     }
 
-    const action = readSubcommand(ctx, args);
-    if (action !== "pause" && action !== "resume") {
-        return fail(ctx, requester, "Use /invites pause or /invites resume.");
+    const action = readAction(ctx, args);
+    if (action !== "pause" && action !== "start") {
+        return fail(ctx, requester, "Use `/invites action:pause` or `/invites action:start`.");
     }
 
     const requested = isSlashCommand(ctx)
@@ -46,7 +55,7 @@ const invoke = async (ctx, requester, args = []) => {
         return replyPrivate(ctx, {
             embeds: [
                 successEmbed(
-                    action === "pause" ? "Invites paused" : "Invites resumed",
+                    action === "pause" ? "Invites paused" : "Invites started",
                     action === "pause"
                         ? `New invites are disabled for **${hours} hour${hours === 1 ? "" : "s"}**.`
                         : "New invites are enabled again.",
@@ -68,22 +77,24 @@ const invoke = async (ctx, requester, args = []) => {
 const create = () =>
     new SlashCommandBuilder()
         .setName("invites")
-        .setDescription("Pause or resume server invites")
-        .addSubcommand((sub) =>
-            sub
-                .setName("pause")
-                .setDescription("Temporarily pause new invites")
-                .addIntegerOption((option) =>
-                    option
-                        .setName("hours")
-                        .setDescription("Duration in hours (1-24, default 1)")
-                        .setMinValue(1)
-                        .setMaxValue(24)
-                        .setRequired(false),
+        .setDescription("Pause or start server invites")
+        .addStringOption((option) =>
+            option
+                .setName("action")
+                .setDescription("Pause or start invites")
+                .setRequired(true)
+                .addChoices(
+                    { name: "pause", value: "pause" },
+                    { name: "start", value: "start" },
                 ),
         )
-        .addSubcommand((sub) =>
-            sub.setName("resume").setDescription("Allow new invites again"),
+        .addIntegerOption((option) =>
+            option
+                .setName("hours")
+                .setDescription("Pause duration in hours (1-24, default 1)")
+                .setMinValue(1)
+                .setMaxValue(24)
+                .setRequired(false),
         )
         .toJSON();
 

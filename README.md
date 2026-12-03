@@ -5,8 +5,7 @@ Hera is a Bun + discord.js administration bot for role management, moderation, a
 ## Features
 
 - **User & role management** — one `/role` command with `user`, `action`, and optional `role`; manage mode uses visible ✅/❌ toggle buttons
-- **Moderation** — purge messages, channel lockdown/unlock, invite pause/resume, and slowmode (permission-gated)
-- **Private audit + cases** — warn, timeout, kick, and ban write numbered cases and post them to a private audit channel
+- **Moderation** — purge messages, channel lockdown/unlock, invite pause/start, and slowmode (permission-gated)
 - **Channel creation** — one `/channel` command for text, voice, and category channels, with voice user limit and bitrate options
 - **Interactive UI** — buttons, modals, embeds, and select menus
 - **Verification** — opt-in `/setup` picks existing roles; CAPTCHA challenges expire after 2 minutes and success grants the configured verified role
@@ -16,7 +15,7 @@ Hera is a Bun + discord.js administration bot for role management, moderation, a
 
 ## Tech stack
 
-Bun, discord.js v14, JavaScript (ESM), node-canvas for CAPTCHA images, MongoDB for captcha persistence, per-server setup, and moderation cases, plus a small built-in HTTP status API.
+Bun, discord.js v14, JavaScript (ESM), node-canvas for CAPTCHA images, MongoDB for captcha persistence and per-server setup, plus a small built-in HTTP status API.
 
 ## Performance notes
 
@@ -60,16 +59,12 @@ bun run lint  # eslint
 
 ## Database (MongoDB)
 
-Hera uses MongoDB for CAPTCHA challenges, per-server setup, and moderation cases. Set `MONGODB_URI` to an Atlas connection string; the free M0 cluster is enough. Then restart. The bot creates four collections:
+Hera uses MongoDB for CAPTCHA challenges and per-server verification setup. Set `MONGODB_URI` to an Atlas connection string; the free M0 cluster is enough. Then restart. The bot creates two collections:
 
 - `captchas` — a TTL index on `expiresAt` (2 minutes) and a unique index on `userId`
-- `guild_config` — one document per server, keyed by a unique `guildId`, with `verifiedRoleId`, `unverifiedRoleId`, `assignUnverifiedOnJoin`, `auditLogChannelId`, and `updatedAt`
-- `case_counters` — one document per server with an atomic sequential `value` for case IDs
-- `cases` — unique `guildId + caseId`, plus a `guildId + userId + createdAt` lookup index
+- `guild_config` — one document per server, keyed by a unique `guildId`, with `verifiedRoleId`, `unverifiedRoleId`, `assignUnverifiedOnJoin`, and `updatedAt`
 
-The `guild_config` entry is written only when an administrator runs `/setup` or `/security`. Hera never creates verification roles and never assigns the unverified role on join unless `assignUnverifiedOnJoin` is explicitly enabled there.
-
-Cases are private by default. They are stored in Mongo and only mirrored to the channel chosen with `/security log:#channel`; the public status API never includes case data.
+The `guild_config` entry is written only when an administrator runs `/setup`. Hera never creates verification roles and never assigns the unverified role on join unless `assignUnverifiedOnJoin` is explicitly enabled there.
 
 Answers are stored as SHA-256 hashes, never plaintext. If `MONGODB_URI` is missing or the connection fails at startup, Hera logs a warning and keeps using local fallbacks — verification continues to work.
 
@@ -84,18 +79,11 @@ Access is based on Discord permissions only — there are no owner IDs or role I
 | `/role user:@member action:<add\|remove\|manage> role:@role` | `.role @member <add\|remove\|manage> [@role]` | Manage Roles |
 | `/setup [verified_role] [unverified_role] [assign_on_join]` | `.setup @Verified @Unverified [true\|false]` | Manage Guild |
 | `/channel <text\|voice\|category> <name> [category] [user_limit] [bitrate]` | `.channel <text\|voice\|category> <name> [category] [limit] [bitrate]` | Manage Channels |
-| `/security [log:#channel]` | `.security [#channel]` | Manage Guild |
-| `/warn @user reason:<text>` | `.warn @user <reason>` | Manage Messages |
-| `/timeout @user minutes:<n> reason:<text>` | `.timeout @user <minutes> <reason>` | Moderate Members |
-| `/kick @user reason:<text>` | `.kick @user <reason>` | Kick Members |
-| `/ban @user reason:<text> [delete:<hours>]` | `.ban @user [hours] <reason>` | Ban Members |
-| `/cases [user] [limit]` | `.cases [@user] [limit]` | Manage Messages |
-| `/reason case:<n> reason:<text>` | `.reason <case> <reason>` | Manage Guild |
 | `/purge <count>` | `.purge <count>` | Manage Messages |
 | `/lockdown [#channel]` | `.lockdown [#channel]` | Manage Channels |
 | `/unlock [#channel]` | `.unlock [#channel]` | Manage Channels |
-| `/invites pause [hours]` | `.invites pause [hours]` | Manage Guild |
-| `/invites resume` | `.invites resume` | Manage Guild |
+| `/invites action:pause [hours]` | `.invites pause [hours]` | Manage Guild |
+| `/invites action:start` | `.invites start` | Manage Guild |
 | `/slowmode <seconds> [#channel]` | `.slowmode <seconds> [#channel]` | Manage Channels |
 | `/verify` | `.verify` | Manage Guild |
 | `/ping` | `.ping` | Manage Guild |
@@ -107,8 +95,6 @@ Access is based on Discord permissions only — there are no owner IDs or role I
 `/role` with `action:manage` opens a grid of ✅/❌ buttons — one per editable role, up to 25. Green ✅ means the member already has that role; grey ❌ means they don't. Clicking a button adds or removes the role immediately and refreshes the grid. Only the moderator who opened the menu can toggle it.
 
 `/channel` creates text, voice, or category channels. Voice channels accept `user_limit` (`0` = unlimited) and `bitrate` in kbps; the maximum bitrate follows the server's boost level.
-
-Use `/security log:#channel` once to set the private audit channel. Every `/warn`, `/timeout`, `/kick`, `/ban`, and `/reason` writes a numbered case in Mongo and mirrors it there. `/cases` searches those cases; `0` minutes removes a timeout and `0` hours skips message deletion on a ban.
 
 ## Verification roles
 
@@ -172,7 +158,7 @@ src/
 │   ├── modals/               # modal submit handlers (exact customId match)
 │   └── selectMenus/          # select menu handlers (customId prefix match)
 │
-├── services/                 # stateful logic (database, captcha/case stores, guild config, lockdown snapshots, status API)
+├── services/                 # stateful logic (database, captcha store, guild config, lockdown snapshots, status API)
 └── utils/                    # helpers (embeds, authorization, permissions, channels, resolvers, avatarView, roleView, verificationRoles)
 ```
 
